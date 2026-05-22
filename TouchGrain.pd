@@ -11,15 +11,7 @@
 #X obj 1888 171 t b b;
 #X obj 1888 113 bng 25 250 50 0 empty empty empty 17 7 0 10 #191919 #e1e1e1 #e1e1e1;
 #X msg 1888 211 0;
-#X obj 572 1068 grinder~;
-#X obj 802 1090 grinder~;
-#X obj 722 937 vradio 20 1 0 3 empty empty empty 0 -8 0 10 #191919 #e1e1e1 #e1e1e1 0;
-#X obj 590 917 vsl 35 128 0 2 0 0 empty empty empty 0 -9 0 10 #191919 #e1e1e1 #e1e1e1 0 1;
-#X obj 659 927 vradio 20 1 0 3 empty empty empty 0 -8 0 10 #191919 #e1e1e1 #e1e1e1 0;
-#X obj 659 994 bng 25 250 50 0 empty empty empty 0 -10 0 10 #191919 #e1e1e1 #e1e1e1;
-#X connect 0 0 11 0;
 #X connect 0 0 1 0;
-#X connect 0 1 12 0;
 #X connect 0 1 1 1;
 #X connect 3 0 5 0;
 #X connect 3 0 9 0;
@@ -31,12 +23,4 @@
 #X connect 8 1 10 0;
 #X connect 9 0 8 0;
 #X connect 10 0 6 0;
-#X connect 13 0 11 3;
-#X connect 13 0 12 3;
-#X connect 14 0 11 1;
-#X connect 14 0 12 1;
-#X connect 15 0 11 2;
-#X connect 15 0 16 0;
-#X connect 15 0 12 2;
-#X connect 16 0 14 0;
 #X coords 0 0 1 1 1199 838 1 3 0;
