@@ -6,7 +6,7 @@
 #X msg 884 304 read -resize \$1 source-array;
 #X obj 884 327 soundfiler;
 #X obj 884 350 s filesize;
-#X obj 937 74 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 5923 1;
+#X obj 937 74 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 0 1;
 #X obj 952 143 * 0.001;
 #X obj 952 246 s chunk-size;
 #X obj 1131 74 hsl 128 15 0.1 2 0 0 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 0 1;
@@ -185,7 +185,7 @@
 #X obj -1616 -147 key;
 #X floatatom -1616 -85 5 0 0 0 - - - 12;
 #X floatatom -1343 110 3 0 0 0 - - keyNumber 24;
-#X obj -1268 136 tgl 35 0 recordStatus empty empty 17 7 0 10 #c2c0c2 #1a1a1e #7a98ad 0 1;
+#X obj -1268 155 tgl 35 0 recordStatus empty empty 17 7 0 10 #c2c0c2 #1a1a1e #7a98ad 0 1;
 #X obj -1591 -42 select;
 #X floatatom -1531 -85 5 0 0 0 - keyNumber - 12;
 #X floatatom -1460 78 5 0 0 0 - - - 12;
@@ -246,7 +246,7 @@
 #X obj -1268 -64 cnv 15 94 24 empty empty TRIGGER 0 13 0 15 #c2c0c2 #3a4a55 0;
 #X obj -1181 -32 cnv 15 70 30 empty empty Listened 0 13 0 15 #c2c0c2 #3a4a55 0;
 #X obj -990 -32 cnv 15 70 30 empty empty Pressed 0 13 0 15 #c2c0c2 #3a4a55 0;
-#X obj -1181 141 cnv 15 65 30 empty empty Record 0 13 0 15 #c2c0c2 #3a4a55 0;
+#X obj -1181 160 cnv 15 65 30 empty empty Record 0 13 0 15 #c2c0c2 #3a4a55 0;
 #N canvas 0 50 450 300 line 0;
 #X obj 38 361 cnv 15 1222 281 empty empty empty 20 12 0 14 #7a98ad #e1e1e1 0;
 #X restore -1403 354 pd line;
@@ -263,7 +263,7 @@
 #X obj -1268 -136 ws_slider;
 #X obj -1020 227 r keyCurrent;
 #X obj -1148 282 s keyNumber;
-#X obj -814 -576 ws_xypad 700 600;
+#X obj -838 -576 ws_xypad 700 600;
 #X obj -928 -32 ws_readout;
 #X obj -1020 307 ws_numbox;
 #X msg -798 -865 clear;
@@ -313,8 +313,8 @@
 #X obj -1388 177 loadbang;
 #X msg -817 -714 size 1196;
 #X msg -1342 233 size 1194;
-#X obj -1279 98 ws_line;
-#X obj -1094 136 ws_symbol;
+#X obj -1279 141 ws_line;
+#X obj -1094 155 ws_symbol;
 #X obj -906 227 s fileName;
 #X obj -958 583 savepanel;
 #X symbolatom -958 610 75 0 0 0 - - - 0;
