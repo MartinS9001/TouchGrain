@@ -6,7 +6,7 @@
 #X msg 884 304 read -resize \$1 source-array;
 #X obj 884 327 soundfiler;
 #X obj 884 350 s filesize;
-#X obj 937 74 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 0 1;
+#X obj 937 74 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 5190 1;
 #X obj 952 143 * 0.001;
 #X obj 952 246 s chunk-size;
 #X obj 1131 74 hsl 128 15 0.1 2 0 0 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 0 1;
@@ -93,7 +93,7 @@
 #X connect 15 0 13 0;
 #X connect 16 0 15 0;
 #X restore 1209 557 pd samplegrain;
-#X obj 1361 74 hsl 128 15 0.1 2 0 0 empty empty empty -2 -8 0 10 #ffffff #000000 #000000 0 1;
+#X obj 1357 74 hsl 128 15 0.1 4 0 0 empty empty empty -2 -8 0 10 #ffffff #000000 #000000 0 1;
 #X obj 1352 169 t b f;
 #X obj 1366 145 s speed;
 #N canvas 0 0 450 300 (subpatch) 0;
@@ -142,7 +142,7 @@
 #X floatatom 1157 750 5 0 0 0 - - - 0;
 #X floatatom 1318 754 5 0 0 0 - - - 0;
 #X obj 1125 779 vcf~ 1000 4;
-#X obj 1287 779 vcf~ 1000 4;
+#X obj 1282 779 vcf~ 1000 4;
 #X obj 1187 865 clip~ -1 1;
 #X obj 1350 867 clip~ -1 1;
 #X obj 1188 824 *~;
@@ -305,7 +305,7 @@
 #X obj 10 -500 loadbang;
 #X msg 46 -468 size 730 680;
 #X obj -799 72 cnv 15 94 24 empty empty touch\ to\ play 0 13 0 15 #c2c0c2 #3a4a55 0;
-#X obj -189 65 cnv 15 84 23 empty empty PITCH\ \ \ \ → 0 13 0 15 #c2c0c2 #3a4a55 0;
+#X obj -214 65 cnv 15 84 23 empty empty PITCH\ \ \ \ → 0 13 0 15 #c2c0c2 #3a4a55 0;
 #X obj -799 -566 cnv 15 94 24 empty empty ↑\ \ \ \ SPEED 0 13 0 15 #c2c0c2 #3a4a55 0;
 #X obj -1268 -322 ws_waveform 420 90;
 #X obj -1279 -579 ws_line;
@@ -322,6 +322,14 @@
 #X obj -980 472 bng 25 250 50 0 empty empty empty 0 -10 0 10 #191919 #e1e1e1 #e1e1e1;
 #X obj -1525 194 loadbang;
 #X msg -1479 250 size 246 30;
+#X obj -617 -1237 loadbang;
+#X floatatom 1708 693 5 0 0 0 - - - 12;
+#X obj 1708 718 - 1;
+#X floatatom 1708 744 5 0 0 0 - - - 12;
+#X obj 1708 769 * 4;
+#X obj 1708 667 * 2;
+#X obj 1024 376 abs;
+#X floatatom 1024 402 5 0 0 0 - - - 12;
 #X connect 2 0 3 0;
 #X connect 3 0 4 0;
 #X connect 4 0 5 0;
@@ -336,6 +344,7 @@
 #X connect 11 1 13 1;
 #X connect 12 0 11 0;
 #X connect 13 0 87 0;
+#X connect 13 0 253 0;
 #X connect 14 0 15 0;
 #X connect 14 0 18 0;
 #X connect 15 0 16 0;
@@ -366,6 +375,7 @@
 #X connect 42 0 64 0;
 #X connect 43 0 62 0;
 #X connect 43 0 65 0;
+#X connect 43 0 252 0;
 #X connect 47 0 68 0;
 #X connect 47 0 69 0;
 #X connect 50 0 106 0;
@@ -382,7 +392,6 @@
 #X connect 59 0 60 0;
 #X connect 60 0 61 0;
 #X connect 61 0 43 0;
-#X connect 62 0 23 0;
 #X connect 62 0 75 0;
 #X connect 63 0 9 0;
 #X connect 63 0 74 0;
@@ -555,4 +564,11 @@
 #X connect 244 0 241 0;
 #X connect 245 0 246 0;
 #X connect 246 0 239 0;
+#X connect 247 0 156 0;
+#X connect 248 0 249 0;
+#X connect 249 0 250 0;
+#X connect 250 0 251 0;
+#X connect 252 0 248 0;
+#X connect 252 0 23 0;
+#X connect 253 0 254 0;
 #X coords 0 -1 1 1 1197 836 2 -1280 -633;
