@@ -317,9 +317,9 @@ function XYPad:paint(g)
   -- render fully inside the canvas. Without the inset, the top and right
   -- edges of the stroke fall outside the drawable area and disappear.
   local border_w = 0.8 * stroke_scale
-  local inset = border_w * 0.5
+  local inset = border_w * 0
   g:set_color(SIGNAL[1], SIGNAL[2], SIGNAL[3])
-  g:stroke_rect(inset, inset, w - border_w, h - border_w, border_w)
+  g:stroke_rect(0, 0, w+2, h+2, border_w)
 end
 
 
