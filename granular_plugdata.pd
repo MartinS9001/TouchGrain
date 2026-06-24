@@ -1,11 +1,11 @@
 #N canvas 21 274 800 500 10;
-#X obj -1279 -633 cnv 60 1195 835 empty empty wierd\ sh*t 1098 36 0 18 #c2c0c2 #3a4a55 1.04858e+06;
+#X obj -1279 -633 cnv 60 1195 835 empty empty weird\ sh*t 1098 36 0 18 #c2c0c2 #3a4a55 1.04858e+06;
 #X obj -274 -978 bng 70 250 50 0 empty empty Open\ audio 33 137 0 18 #c2c0c2 #1a1a1e #3a4a55;
 #X obj 884 281 openpanel;
 #X msg 884 304 read -resize \$1 source-array;
 #X obj 884 327 soundfiler;
 #X obj 884 350 s filesize;
-#X obj 937 74 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 10746 1;
+#X obj 937 74 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 3969 1;
 #X obj 952 143 * 0.001;
 #X obj 952 246 s chunk-size;
 #X obj 1131 74 hsl 128 15 0.1 2 0 0 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 0 1;
@@ -96,8 +96,8 @@
 #X obj 1352 169 t b f;
 #X obj 1366 145 s speed;
 #N canvas 0 0 450 300 (subpatch) 0;
-#X array source-array 151303 float 2;
-#X coords 0 1 151303 -1 200 140 1 0 0;
+#X array source-array 288185 float 2;
+#X coords 0 1 288185 -1 200 140 1 0 0;
 #X restore 35 92 graph;
 #X msg 1633 68 bang;
 #X obj 1660 96 r filesize;
@@ -323,7 +323,7 @@
 #X obj 1588 631 * 2;
 #X obj -725 -1016 r chunk-size;
 #N canvas 0 50 450 300 oscilatorB 0;
-#X obj 144 155 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 10746 1;
+#X obj 144 155 hsl 128 15 5 50 0 1 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 3969 1;
 #X obj 139 265 * 0.001;
 #X obj 139 368 s chunk-size;
 #X obj 338 155 hsl 128 15 0.1 2 0 0 empty empty empty -2 -8 0 10 #fcfcfc #000000 #000000 0 1;
@@ -609,8 +609,8 @@
 #X obj -1812 593 spigot;
 #X floatatom -1691 559 5 0 0 0 - - - 12;
 #X obj -799 72 cnv 15 94 24 empty empty touch\ to\ play 0 13 0 15 #c2c0c2 #3a4a55 0;
-#X obj -214 65 cnv 15 84 23 empty empty PITCH\ →→→→→ 0 13 0 15 #c2c0c2 #3a4a55 0;
-#X obj -799 -559 cnv 15 94 24 empty empty SPEED 0 13 0 15 #c2c0c2 #3a4a55 0;
+#X obj -214 65 cnv 15 84 23 empty empty PITCH\ \ \ → 0 13 0 15 #c2c0c2 #3a4a55 0;
+#X obj -799 -559 cnv 15 94 24 empty empty ↑\ \ \ SPEED 0 13 0 15 #c2c0c2 #3a4a55 0;
 #X connect 2 0 3 0;
 #X connect 3 0 4 0;
 #X connect 4 0 5 0;
