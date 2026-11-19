@@ -470,8 +470,11 @@ function draw_xypad(x, y, w, h) local(ss, px, py, i, a, dx, dy, t, tx, ty, alpha
   i = 0;
   loop(96,
     a = i / 96 * PI2; dx = cos(a); dy = sin(a);
-    tx = dx > 0.000001 ? (x + w - px) / dx : dx < -0.000001 ? (x - px) / dx : 1e9;
-    ty = dy > 0.000001 ? (y + h - py) / dy : dy < -0.000001 ? (y - py) / dy : 1e9;
+    tx = 1000000000; ty = 1000000000;
+    dx > 0.000001 ? tx = (x + w - px) / dx;
+    dx < 0 - 0.000001 ? tx = (x - px) / dx;
+    dy > 0.000001 ? ty = (y + h - py) / dy;
+    dy < 0 - 0.000001 ? ty = (y - py) / dy;
     t = min(tx, ty);
     alpha = min(1, 0.62 + amp_s * 0.38 * (0.6 + 0.4 * abs(dx)));
     c_signal(alpha);
