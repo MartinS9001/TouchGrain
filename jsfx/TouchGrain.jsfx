@@ -1,0 +1,629 @@
+desc:TouchGrain (JSFX port of the TouchGrain Pd/plugdata patch)
+//tags: granular sampler time-stretch instrument
+//author: Weird Sh*t (JSFX port)
+//
+// Faithful port of granular_plugdata.pd (+ the ws_* pdlua GUI objects).
+// See jsfx/README.md for the signal-flow notes and the differences that
+// REAPER forces on us (file loading, no recording).
+//
+// Load audio:  drag & drop an audio file onto the plugin window, or put files in
+//              <REAPER resource path>/Data/touchgrain/ and pick them with the
+//              "Sample" slider / the "open audio" button.
+
+options:maxmem=33554432
+options:gfx_hz=60
+
+slider1:x_val=0<-100,100,0.01>XY pad X (pitch / L cutoff / R gain)
+slider2:y_val=0<-100,100,0.01>XY pad Y (speed / R cutoff / L gain)
+slider3:chunk_ms=5<5,50,0.01>Chunk size (ms)
+slider4:volume=1<0.1,3,0.001>Volume
+slider5:play_trig=0<0,1,1{-,Play}>Play once (trigger on 0->1)
+slider6:key_listen=0<0,1,1{Off,On}>Keyboard trigger: listen
+slider7:key_num=32<0,249,1>Keyboard trigger: key code
+slider8:midi_listen=0<0,1,1{Off,On}>MIDI trigger: listen
+slider9:midi_note=60<0,127,1>MIDI trigger: note number
+slider10:/touchgrain:none:Sample (REAPER/Data/touchgrain)
+
+in_pin:none
+out_pin:left
+out_pin:right
+
+@init
+ext_noinit = 1;
+
+// ---------------------------------------------------------------- memory
+PEAKS  = 0;        // 80 normalized peak values for the waveform display
+NCOL   = 80;
+TMP    = 1024;     // interleaved read scratch
+TMPSZ  = 131072;
+BUF    = 140000;   // "source-array"
+MAXLEN = 33554432 - BUF - 8;
+
+// ---------------------------------------------------------------- constants
+PI2      = 2 * $pi;
+grainsmp = max(1, floor(0.02 * srate));     // Pd [line] default grain: 20 ms
+hcoef    = max(0, min(1, 1 - 1 * PI2 / srate)); // [hip~ 1]
+hnorm    = 0.5 * (1 + hcoef);
+
+// ---------------------------------------------------------------- [line] emulation
+// Pd [line]: outputs the current value immediately, then a new interpolated
+// value every 20 ms until the target time has elapsed.
+function line_set(target, ms) instance(val, start, tgt, total, el, cnt, active)
+(
+  ms > 0 ? (
+    start = val; tgt = target; total = ms * 0.001 * srate;
+    el = 0; cnt = 0; active = 1;
+  ) : (
+    val = tgt = target; active = 0;
+  );
+);
+
+function line_tick() instance(val, start, tgt, total, el, cnt, active)
+(
+  active ? (
+    (cnt += 1) >= grainsmp ? (
+      cnt = 0;
+      el += grainsmp;
+      el >= total ? (val = tgt; active = 0;) : (val = start + (tgt - start) * el / total;);
+      1;
+    ) : 0;
+  ) : 0;
+);
+
+// ---------------------------------------------------------------- [vcf~ 1000 6]
+// Pd's vcf~: one-pole complex resonator. Left outlet = bandpass (re),
+// right outlet = lowpass (im). The patch only uses the right outlet.
+function vcf_set(f) local(cf, r) instance(cr, ci, gin)
+(
+  cf = f * PI2 / srate;
+  cf < 0 ? cf = 0;
+  r = 1 - cf / 6;                     // q = 6  (loadbang -> [+ 6])
+  r < 0 ? r = 0;
+  cr = r * cos(cf);
+  ci = r * sin(cf);
+  gin = (2 - 2 / (6 + 2)) * (1 - r);  // ampcorrect * (1 - r)
+);
+
+function vcf_lp(x) local(re2) instance(re, im, cr, ci, gin)
+(
+  re2 = re;
+  re  = gin * x + cr * re2 - ci * im;
+  im  = ci * re2 + cr * im;
+  im;
+);
+
+// ---------------------------------------------------------------- [tabread4~ source-array]
+function tab4(findex) local(i, frac, a, b, c, d, cmb)
+(
+  len < 4 ? 0 : (
+    i = floor(findex);
+    i < 1 ? (i = 1; frac = 0;) :
+    i > len - 3 ? (i = len - 3; frac = 1;) :
+    (frac = findex - i;);
+    a = BUF[i - 1]; b = BUF[i]; c = BUF[i + 1]; d = BUF[i + 2];
+    cmb = c - b;
+    b + frac * (cmb - 0.1666667 * (1 - frac) * ((d - a - 3 * cmb) * frac + (d + 2 * a - 3 * b)));
+  );
+);
+
+// ---------------------------------------------------------------- control logic
+// [expr (pow(2, $f1/120) - $f3) / $f2]  ->  [$1 350( -> [line] -> [phasor~]
+//   $f1 = pitch slider * 0.001, $f2 = chunk-size (s), $f3 = speed
+function recompute()
+(
+  freqL.line_set((pow(2, pitch * 0.001 / 120) - speed) / chunkL.val, 350);
+);
+
+// XY pad (-100..100) -> the chains of [+ 100] [/ 2] [- 1] ... in the patch
+function apply_xy() local(xa, ya)
+(
+  xa = (x_val + 100) / 2 - 1;
+  ya = (y_val + 100) / 2 - 1;
+  pitch = max(0.1, min(2, xa * 2));          // hsl 0.1..2 clips
+  speed = max(0.1, min(4, ya / 100 * 2));    // hsl 0.1..4 clips
+  cutL  = xa / 100 * 20000 + 50;             // left  vcf~ centre  <- X
+  gainR = xa / 100 + 0.1 + 0.7;              // right gain         <- X
+  cutR  = ya / 100 * 20000 + 50;             // right vcf~ centre  <- Y
+  gainL = ya / 100 + 0.1 + 0.7;              // left  gain         <- Y
+  vcfL.vcf_set(cutL);
+  vcfR.vcf_set(cutR);
+  recompute();
+);
+
+// play once: [f filesize*0.0226757] [/ speed] [0, 1 $1 0( [vline~] [*~ filesize]
+function trigger() local(dur)
+(
+  dur = filesize * 0.0226757 / speed;   // ms (assumes 44.1 kHz, like the patch)
+  ramp = 0;
+  dur > 0 ? (
+    ramp_inc = 1 / (dur * 0.001 * srate);
+    ramp_on = 1;
+  ) : (
+    ramp = 1; ramp_on = 0;
+  );
+  play_flash = time_precise();
+);
+
+function check_params()
+(
+  (x_val != ax || y_val != ay) ? (ax = x_val; ay = y_val; apply_xy(););
+  chunk_ms != ac ? (
+    ac = chunk_ms;
+    chunkL.line_set(chunk_ms * 0.001, 150);   // [* 0.001] [$1 150( [line] [s chunk-size]
+    recompute();
+  );
+  (play_trig >= 0.5 && last_play_trig < 0.5) ? trig_req = 1;
+  last_play_trig = play_trig;
+);
+
+// ---------------------------------------------------------------- file loading
+// [soundfiler] read -resize <file> source-array  (first channel only)
+function compute_peaks() local(spc, col, from, to, pk, mx, i, s)
+(
+  spc = len / NCOL; mx = 0; col = 0;
+  loop(NCOL,
+    from = floor(col * spc);
+    to   = floor((col + 1) * spc) - 1;
+    to < from ? to = from;
+    to >= len ? to = len - 1;
+    pk = 0; i = from;
+    loop(to - from + 1, s = abs(BUF[i]); s > pk ? pk = s; i += 1;);
+    PEAKS[col] = pk;
+    pk > mx ? mx = pk;
+    col += 1;
+  );
+  mx > 0 ? (i = 0; loop(NCOL, PEAKS[i] /= mx; i += 1;););
+);
+
+function load_handle(h) local(nch, sr, avail, frames, chunkfr, n, fr, j, ok)
+(
+  ok = 0;
+  h >= 0 ? (
+    nch = 0; sr = 0;
+    file_riff(h, nch, sr);
+    nch > 0 ? (
+      chunkfr = floor(TMPSZ / nch);
+      frames = 0;
+      while (
+        avail = file_avail(h);
+        fr = min(floor(avail / nch), min(chunkfr, MAXLEN - frames));
+        fr > 0 ? (
+          n = file_mem(h, TMP, fr * nch);
+          fr = floor(n / nch);
+          j = 0;
+          loop(fr, BUF[frames] = TMP[j * nch]; frames += 1; j += 1;);
+        );
+        fr > 0;
+      );
+      frames > 0 ? (
+        len = filesize = frames;
+        compute_peaks();
+        has_data = 1;
+        ok = 1;
+      );
+    );
+    file_close(h);
+  );
+  ok;
+);
+
+function set_basename() local(i, c, last)
+(
+  last = -1; i = 0;
+  loop(strlen(#path), c = str_getchar(#path, i); (c == 47 || c == 92) ? last = i; i += 1;);
+  strcpy_substr(#fname, #path, last + 1);
+);
+
+function do_load() local(h, ok)
+(
+  ok = 0;
+  load_req == 2 ? (
+    h = file_open(#path);
+    ok = load_handle(h);
+    ok ? (src_mode = 1; strcpy(#loaded_path, #path); set_basename(); loaded_idx = -1;);
+  ) : (
+    h = file_open(slider10);
+    ok = load_handle(h);
+    !ok && load_req == 3 && slider10 > 0 ? (   // "next file" ran past the end: wrap
+      slider10 = 0; sliderchange(512);
+      ok = load_handle(file_open(slider10));
+    );
+    ok ? (src_mode = 0; loaded_idx = slider10; strcpy(#loaded_path, "");
+          sprintf(#fname, "Data/touchgrain  #%d", slider10 + 1););
+    applied_fs = slider10;
+  );
+  load_req = 0;
+);
+
+// ---------------------------------------------------------------- state
+len = 0; filesize = 0; has_data = 0;
+ph = 0; hlast = 0;
+ramp = 0; ramp_on = 0; pos = 0;
+vcfL.re = vcfL.im = vcfR.re = vcfR.im = 0;
+chunkL.val = chunk_ms * 0.001; chunkL.active = 0;
+ax = x_val; ay = y_val; ac = chunk_ms;
+last_play_trig = play_trig;
+apply_xy();
+freqL.val = freqL.tgt; freqL.active = 0;   // start settled
+first_block = 1;
+applied_fs = slider10;
+
+@slider
+check_params();
+slider10 != applied_fs ? (
+  applied_fs = slider10;
+  !first_block ? load_req = 1;
+);
+
+@serialize
+file_var(0, src_mode);
+file_string(0, #path);
+file_avail(0) >= 0 ? (
+  // reading state: reload unless what is already in memory is identical
+  src_mode == 1 ? (
+    strcmp(#path, #loaded_path) != 0 || !has_data ? load_req = 2;
+  ) : (
+    loaded_idx != slider10 || !has_data ? load_req = 1;
+  );
+);
+
+@block
+first_block ? (
+  first_block = 0;
+  load_req = (src_mode == 1 && strlen(#path) > 0) ? 2 : 1;
+);
+load_req ? do_load();
+
+check_params();
+
+// MIDI: [notein] -> [select midiNumber] -> [spigot listen] -> [spigot velocity]
+while (
+  midirecv(mofs, m1, m2, m3) ? (
+    mst = m1 & 0xF0;
+    (mst == 0x90 || mst == 0x80) ? (
+      midi_current = m2;
+      (mst == 0x90 && m3 > 0 && midi_listen >= 0.5 && m2 == midi_note) ? trig_req = 1;
+    );
+    midisend(mofs, m1, m2, m3);
+    1;
+  ) : 0;
+);
+
+trig_req ? (trig_req = 0; trigger(););
+
+@sample
+// control-rate [line]s
+chunkL.line_tick() ? recompute();
+freqL.line_tick();
+
+// [vline~] -> [*~ filesize] -> [s~ position]
+pos = ramp * filesize;
+ramp_on ? ( (ramp += ramp_inc) >= 1 ? (ramp = 1; ramp_on = 0;); );
+
+// [phasor~], [+~ 0.5] [wrap~]
+p1 = ph;
+ph += freqL.val / srate;
+ph -= floor(ph);
+p2 = p1 + 0.5; p2 -= floor(p2);
+
+// two [pd samplegrain]s: idx = phase * chunk * 96000 + position,
+// window = cos~((phase - 0.5) * 0.5)
+c96 = chunkL.val * 96000;
+g = cos(PI2 * (p1 - 0.5) * 0.5) * tab4(p1 * c96 + pos)
+  + cos(PI2 * (p2 - 0.5) * 0.5) * tab4(p2 * c96 + pos);
+
+// [hip~ 1] -> [*~ 0.2]
+hn = g + hcoef * hlast;
+g = hnorm * (hn - hlast);
+hlast = hn;
+g *= 0.2;
+
+// [vcf~] lowpass outs. NB: in the patch the left lowpass reaches its [*~]
+// both directly and via [*~ 3] (= x4), the right one only via [*~ 3] (= x3).
+lpL = vcfL.vcf_lp(g);
+lpR = vcfR.vcf_lp(g);
+spl0 = max(-1, min(1, 4 * lpL * gainL)) * volume;   // [clip~ -1 1] [*~ volume]
+spl1 = max(-1, min(1, 3 * lpR * gainR)) * volume;
+last_out = spl0;
+
+@gfx 1197 836
+// ================================================================ helpers
+function setc(r, g, b, a) ( gfx_r = r / 255; gfx_g = g / 255; gfx_b = b / 255; gfx_a = a; );
+function c_paper(a)  ( setc(194, 192, 194, a); );
+function c_paperl(a) ( setc(216, 214, 216, a); );
+function c_shadow(a) ( setc(168, 168, 172, a); );
+function c_signal(a) ( setc(122, 152, 173, a); );
+function c_deep(a)   ( setc( 58,  74,  85, a); );
+function c_ink(a)    ( setc( 26,  26,  30, a); );
+
+function R(x, y, w, h) ( gfx_rect(OX + x * S, OY + y * S, max(1, w * S), max(1, h * S)); );
+function L(x1, y1, x2, y2) ( gfx_line(OX + x1 * S, OY + y1 * S, OX + x2 * S, OY + y2 * S, 1); );
+function F(x, y, w, h, t) local(tt, X, Y, W, H)
+(
+  tt = max(1, floor(t * S + 0.5));
+  X = OX + x * S; Y = OY + y * S; W = w * S; H = h * S;
+  gfx_rect(X, Y, W, tt); gfx_rect(X, Y + H - tt, W, tt);
+  gfx_rect(X, Y, tt, H); gfx_rect(X + W - tt, Y, tt, H);
+);
+function T(x, y, str) ( gfx_x = OX + x * S; gfx_y = OY + y * S; gfx_drawstr(str); );
+// Pd iemgui label: anchored west, vertically centred on y
+function TL(x, cy, str) local(tw, th)
+( gfx_measurestr(str, tw, th); gfx_x = OX + x * S; gfx_y = OY + cy * S - th * 0.5; gfx_drawstr(str); );
+function TR(xr, y, str) local(tw, th)
+( gfx_measurestr(str, tw, th); gfx_x = OX + xr * S - tw; gfx_y = OY + y * S; gfx_drawstr(str); );
+function TBOX(x, y, w, h, str)
+( gfx_x = OX + x * S; gfx_y = OY + y * S; gfx_drawstr(str, 5, OX + (x + w) * S, OY + (y + h) * S); );
+
+function inside(px, py, x, y, w, h) ( px >= x && px < x + w && py >= y && py < y + h; );
+
+// ws_slider / ws_readout number format: 2 dp < 10, 1 dp < 100, else 0; strip zeros
+function fmt(v) local(av, n)
+(
+  av = abs(v);
+  av < 10 ? sprintf(#fmt, "%.2f", v) : av < 100 ? sprintf(#fmt, "%.1f", v) : sprintf(#fmt, "%.0f", v);
+  av < 100 ? (
+    n = strlen(#fmt);
+    while (n > 0 && str_getchar(#fmt, n - 1) == '0' ? (n -= 1; 1) : 0);
+    n > 0 && str_getchar(#fmt, n - 1) == '.' ? n -= 1;
+    str_setlen(#fmt, n);
+  );
+  #fmt;
+);
+
+// ================================================================ widgets
+function draw_hline(x, y, w) ( c_signal(1); L(x, y + 4, x + w, y + 4); );
+
+function draw_button(x, y, w, h, label, pressed) local(pad)
+(
+  pressed ? c_ink(1) : c_paper(1);
+  R(x, y, w, h);
+  pressed ? c_paper(1) : c_ink(1);
+  F(x, y, w, h, 0.94);
+  pad = max(6, h * 0.35);
+  gfx_setfont(4); T(x + pad, y + (h - 15) * 0.5, label);
+  gfx_setfont(5); T(x + w - pad - 17, y + (h - 17) * 0.5, "->");
+);
+
+function draw_slider(x, y, w, h, label, v, lo, hi) local(fw, n, act, sp, i, tx, ft, fh)
+(
+  c_paper(1); R(x, y, w, h);
+  c_deep(1); gfx_setfont(6); T(x + 2, y, label);
+  c_ink(1);  gfx_setfont(7); TR(x + w - 2, y, fmt(v));
+  ft = y + 13 + 4 + 2; fh = h - (13 + 4 + 2) - 2;
+  fw = w - 4;
+  n  = max(12, floor(fw / (5 * sqrt(h / 38))));
+  act = floor((v - lo) / (hi - lo) * n + 0.5);
+  sp = fw / n; i = 0;
+  loop(n,
+    tx = x + 2 + (i + 0.5) * sp;
+    i < act ? (
+      c_ink(1); L(tx, ft + fh * 0.2, tx, ft + fh * 0.8);
+    ) : i == act ? (
+      c_ink(1); L(tx, ft, tx, ft + fh); L(tx + 1 / S, ft, tx + 1 / S, ft + fh);
+    ) : (
+      c_signal(0.7); L(tx, ft + fh * 0.2, tx, ft + fh * 0.8);
+    );
+    i += 1;
+  );
+);
+
+function draw_numbox(x, y, w, h, v, editable)
+(
+  c_paper(1); R(x, y, w, h);
+  editable ? c_ink(1) : c_signal(1);
+  F(x, y, w, h, 0.7);
+  c_ink(1); gfx_setfont(7);
+  sprintf(#nb, "%d", v);
+  TBOX(x, y, w, h, #nb);
+);
+
+// Pd [tgl 35]
+function draw_toggle(x, y, sz, on, fr, fg, fb)
+(
+  c_paper(1); R(x, y, sz, sz);
+  c_ink(1); F(x, y, sz, sz, 1);
+  on ? (
+    setc(fr, fg, fb, 1);
+    L(x + 3, y + 3, x + sz - 3, y + sz - 3);
+    L(x + 3 + 1 / S, y + 3, x + sz - 3 + 1 / S, y + sz - 3);
+    L(x + 3, y + sz - 3, x + sz - 3, y + 3);
+    L(x + 3 + 1 / S, y + sz - 3, x + sz - 3 + 1 / S, y + 3);
+  );
+);
+
+function draw_waveform(x, y, w, h) local(mid, sp, i, cx, half, pk, phx)
+(
+  mid = h * 0.5;
+  c_paper(1); R(x, y, w, h);
+  c_signal(1); F(x, y, w, h, 0.7);
+  c_shadow(0.55); L(x + 2, y + mid, x + w - 2, y + mid);
+  has_data ? (
+    sp = (w - 4) / NCOL; i = 0;
+    loop(NCOL,
+      pk = PEAKS[i];
+      cx = x + 2 + (i + 0.5) * sp;
+      half = pk * (mid - 4);
+      c_signal(0.60 + pk * 0.35);
+      L(cx, y + mid - half, cx, y + mid + half);
+      i += 1;
+    );
+    phx = x + playhead * w;
+    c_ink(1); L(phx, y, phx, y + h);
+  ) : (
+    c_shadow(1); gfx_setfont(8);
+    TBOX(x, y, w, h, "drop an audio file on this window");
+  );
+);
+
+function draw_xypad(x, y, w, h) local(ss, px, py, i, a, dx, dy, t, tx, ty, alpha, dash, gap, at, pr, pring)
+(
+  ss = max(0.7, sqrt(sqrt(sqrt(w * h) / 360)));
+  px = x + (x_val + 100) / 200 * w;
+  py = y + (1 - (y_val + 100) / 200) * h;
+
+  c_paper(1); R(x, y, w, h);
+  c_shadow(0.65);
+  L(x + w * 0.5, y, x + w * 0.5, y + h);
+  L(x, y + h * 0.5, x + w, y + h * 0.5);
+
+  // the fan: 96 rays from the puck, clipped to the pad
+  i = 0;
+  loop(96,
+    a = i / 96 * PI2; dx = cos(a); dy = sin(a);
+    tx = dx > 0.000001 ? (x + w - px) / dx : dx < -0.000001 ? (x - px) / dx : 1e9;
+    ty = dy > 0.000001 ? (y + h - py) / dy : dy < -0.000001 ? (y - py) / dy : 1e9;
+    t = min(tx, ty);
+    alpha = min(1, 0.62 + amp_s * 0.38 * (0.6 + 0.4 * abs(dx)));
+    c_signal(alpha);
+    L(px, py, px + dx * t, py + dy * t);
+    i += 1;
+  );
+
+  // dashed crosshair
+  c_ink(0.55);
+  dash = max(2, 3 * ss); gap = max(3, 4 * ss);
+  at = 0; while (at < h ? (L(px, y + at, px, y + min(at + dash, h)); at += dash + gap; 1) : 0);
+  at = 0; while (at < w ? (L(x + at, py, x + min(at + dash, w), py); at += dash + gap; 1) : 0);
+
+  // puck
+  pr = max(2, 3.5 * ss); pring = max(6, 11 * ss);
+  c_ink(1);   gfx_circle(OX + px * S, OY + py * S, pr * S, 1, 1);
+  c_ink(0.4); gfx_circle(OX + px * S, OY + py * S, pring * S, 0, 1);
+
+  c_signal(1); F(x, y, w, h, 0.8 * ss);
+);
+
+function open_menu() local(r)
+(
+  gfx_x = mouse_x; gfx_y = mouse_y;
+  r = gfx_showmenu("Next file in Data/touchgrain|Previous file in Data/touchgrain||#Tip: drag & drop any audio file onto this window");
+  r == 1 ? (slider10 += 1; sliderchange(512); applied_fs = slider10; load_req = 3;);
+  r == 2 ? (slider10 = max(0, slider10 - 1); sliderchange(512); applied_fs = slider10; load_req = 1;);
+  open_flash = time_precise();
+);
+
+// ================================================================ layout / scale
+S  = min(gfx_w / 1197, gfx_h / 836);
+OX = floor((gfx_w - 1197 * S) * 0.5);
+OY = floor((gfx_h - 836 * S) * 0.5);
+S != lastS ? (
+  lastS = S;
+  gfx_setfont(1, "Courier New", max(6, 15 * S));
+  gfx_setfont(2, "Courier New", max(8, 43 * S), 'b');
+  gfx_setfont(3, "Courier New", max(6, 18 * S));
+  gfx_setfont(4, "Courier New", max(6, 15 * S));
+  gfx_setfont(5, "Courier New", max(6, 17 * S));
+  gfx_setfont(6, "Courier New", max(6, 10 * S));
+  gfx_setfont(7, "Courier New", max(6, 13 * S));
+  gfx_setfont(8, "Courier New", max(6, 11 * S));
+);
+gfx_clear = 194 + 192 * 256 + 194 * 65536;
+
+// ================================================================ meters (30 ms, like [metro 30] -> [snapshot~])
+now = time_precise();
+now - meter_t >= 0.03 ? (
+  meter_t = now;
+  amp_s += (min(1, abs(last_out)) - amp_s) * 0.15;
+  playhead = filesize > 0 ? max(0, min(1, pos / filesize)) : 0;
+);
+
+// ================================================================ input
+// drag & drop
+gfx_getdropfile(0, #drop) ? (
+  strcpy(#path, #drop);
+  src_mode = 1;
+  load_req = 2;
+  gfx_getdropfile(-1);
+);
+
+// computer keyboard: [key] -> [select keyNumber] -> [spigot listen]
+while (
+  kc = gfx_getchar();
+  kc > 0 ? (
+    key_current = kc;
+    (key_listen >= 0.5 && kc == key_num) ? trig_req = 1;
+  );
+  kc > 0;
+);
+
+mx = (mouse_x - OX) / S;
+my = (mouse_y - OY) / S;
+cap = mouse_cap & 1;
+cap && !lastcap ? (
+  active =
+    inside(mx, my, 12, 139, 420, 50)  ? 1 :
+    inside(mx, my, 12, 201, 420, 50)  ? 2 :
+    inside(mx, my, 12, 425, 420, 50)  ? 3 :
+    inside(mx, my, 12, 497, 420, 50)  ? 4 :
+    inside(mx, my, 12, 601, 35, 35)   ? 5 :
+    inside(mx, my, 186, 601, 80, 30)  ? 6 :
+    inside(mx, my, 12, 680, 35, 35)   ? 7 :
+    inside(mx, my, 186, 680, 80, 30)  ? 8 :
+    inside(mx, my, 442, 57, 738, 680) ? 9 :
+    inside(mx, my, 186, 788, 246, 30) ? 1 : 0;
+
+  active == 1 ? (open_menu(); active = 0; cap = 0;);
+  active == 2 ? trig_req = 1;
+  active == 5 ? (key_listen = key_listen >= 0.5 ? 0 : 1; slider_automate(32););
+  active == 7 ? (midi_listen = midi_listen >= 0.5 ? 0 : 1; slider_automate(128););
+  active == 6 ? (drag_y = my; drag_v = key_num;);
+  active == 8 ? (drag_y = my; drag_v = midi_note;);
+);
+cap && active ? (
+  active == 3 ? (chunk_ms = 5 + max(0, min(1, (mx - 14) / 416)) * 45; slider_automate(4););
+  active == 4 ? (volume = 0.1 + max(0, min(1, (mx - 14) / 416)) * 2.9; slider_automate(8););
+  active == 6 ? (key_num = max(0, min(249, drag_v + floor((drag_y - my) / 4 + 0.5))); slider_automate(64););
+  active == 8 ? (midi_note = max(0, min(127, drag_v + floor((drag_y - my) / 4 + 0.5))); slider_automate(256););
+  active == 9 ? (
+    x_val = -100 + max(0, min(1, (mx - 442) / 738)) * 200;
+    y_val = -100 + max(0, min(1, 1 - (my - 57) / 680)) * 200;
+    slider_automate(3);
+  );
+);
+!cap ? active = 0;
+lastcap = mouse_cap & 1;
+
+// ================================================================ draw
+c_paper(1); gfx_rect(0, 0, gfx_w, gfx_h);
+
+c_deep(1);  gfx_setfont(3); TL(1099, 36, "weird sh*t");
+c_ink(1);   gfx_setfont(2); TL(12, 29, "touchgrain");
+draw_hline(1, 54, 1196);
+
+c_deep(1); gfx_setfont(1); TL(12, 116, "SOURCE");
+draw_button(12, 139, 420, 50, "open audio", now - open_flash < 0.08);
+draw_button(12, 201, 420, 50, "play once",  now - play_flash < 0.08);
+
+c_deep(1); gfx_setfont(1); TL(12, 292, "BUFFER");
+draw_waveform(12, 311, 420, 90);
+draw_slider(12, 425, 420, 50, "SET CHUNK SIZE", chunk_ms, 5, 50);
+draw_slider(12, 497, 420, 50, "VOLUME", volume, 0.1, 3);
+
+c_deep(1); gfx_setfont(1);
+TL(12, 582, "TRIGGER");
+TL(339, 586, "Keyboard Key");
+TL(99, 614, "Listened"); TL(290, 614, "Pressed");
+TL(339, 665, "MIDI Key");
+TL(99, 693, "Listened"); TL(290, 693, "Pressed");
+draw_toggle(12, 601, 35, key_listen >= 0.5, 26, 26, 30);
+draw_numbox(186, 601, 80, 30, key_num, 1);
+draw_numbox(352, 601, 80, 30, key_current, 0);
+draw_toggle(12, 680, 35, midi_listen >= 0.5, 26, 26, 30);
+draw_numbox(186, 680, 80, 30, midi_note, 1);
+draw_numbox(352, 680, 80, 30, midi_current, 0);
+
+draw_hline(1, 774, 1194);
+
+// (the patch's "Record" row: JSFX cannot write files, so it shows the loaded sample)
+c_deep(1); gfx_setfont(1); TL(12, 806, "Sample");
+c_paper(1); R(186, 788, 246, 30);
+c_ink(1); F(186, 788, 246, 30, 0.7);
+gfx_setfont(8);
+has_data ? (c_ink(1); T(192, 788 + (30 - 11) * 0.5, #fname);)
+         : (c_shadow(1); T(192, 788 + (30 - 11) * 0.5, "click or drop a file"));
+
+draw_xypad(442, 57, 738, 680);
+c_deep(1); gfx_setfont(1);
+TL(481, 87, "↑   SPEED");
+TL(481, 718, "touch to play");
+TL(1066, 711, "PITCH   →");
